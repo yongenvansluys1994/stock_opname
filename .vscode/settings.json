@@ -1,0 +1,18 @@
+{
+    "java.configuration.updateBuildConfiguration": "interactive",
+    "claudeCode.disableLoginPrompt": false,
+    "claudeCode.environmentVariables": [
+        {
+        "name": "ANTHROPIC_BASE_URL",
+        "value": "https://api.z.ai/api/anthropic"
+        },
+        {
+        "name": "ANTHROPIC_AUTH_TOKEN",
+        "value": "7a2e0da146dd406bb037a6c9cbe5b161.DiPWXS7qUCe7JGhq"
+        },
+        {
+        "name": "CLAUDE_CODE_SKIP_AUTH_LOGIN",
+        "value": "true"
+        }
+    ]
+}
