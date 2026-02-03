@@ -47,6 +47,37 @@ class StokController extends Controller
                 'tanggal_used' => $tanggal
             ]);
 
+            // PROTEKSI DOUBLE SUBMIT: Cek apakah ada transaksi identik dalam 5 detik terakhir
+            $bahanId = $request->bahan_id;
+            $jumlah = $request->jumlah;
+            $userName = $request->user_name;
+            $fiveSecondsAgo = \Carbon\Carbon::now()->subSeconds(5);
+
+            $duplicateCheck = DB::table('stok_history')
+                ->where('bahan_id', $bahanId)
+                ->where('jenis', 'in')
+                ->where('jumlah', $jumlah)
+                ->where('tanggal', $tanggal)
+                ->where('user_name', $userName)
+                ->where('created_at', '>=', $fiveSecondsAgo)
+                ->first();
+
+            if ($duplicateCheck) {
+                \Log::warning('Double submit terdeteksi dan dicegah (Stok IN)', [
+                    'bahan_id' => $bahanId,
+                    'jumlah' => $jumlah,
+                    'user_name' => $userName,
+                    'duplicate_created_at' => $duplicateCheck->created_at,
+                    'current_time' => \Carbon\Carbon::now(),
+                ]);
+
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Stok berhasil ditambahkan',
+                    'note' => 'Terdeteksi duplicate request, data sudah ada'
+                ], 200);
+            }
+
             DB::transaction(function () use ($request, $tanggal) {
                 // Update stok_akhir
                 $bahan = Bahan::lockForUpdate()->findOrFail($request->bahan_id);
@@ -130,6 +161,37 @@ class StokController extends Controller
                 'tanggal_request' => $request->tanggal,
                 'tanggal_used' => $tanggal
             ]);
+
+            // PROTEKSI DOUBLE SUBMIT: Cek apakah ada transaksi identik dalam 5 detik terakhir
+            $bahanId = $request->bahan_id;
+            $jumlah = $request->jumlah;
+            $userName = $request->user_name;
+            $fiveSecondsAgo = \Carbon\Carbon::now()->subSeconds(5);
+
+            $duplicateCheck = DB::table('stok_history')
+                ->where('bahan_id', $bahanId)
+                ->where('jenis', 'out')
+                ->where('jumlah', $jumlah)
+                ->where('tanggal', $tanggal)
+                ->where('user_name', $userName)
+                ->where('created_at', '>=', $fiveSecondsAgo)
+                ->first();
+
+            if ($duplicateCheck) {
+                \Log::warning('Double submit terdeteksi dan dicegah', [
+                    'bahan_id' => $bahanId,
+                    'jumlah' => $jumlah,
+                    'user_name' => $userName,
+                    'duplicate_created_at' => $duplicateCheck->created_at,
+                    'current_time' => \Carbon\Carbon::now(),
+                ]);
+
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Transaksi berhasil disimpan',
+                    'note' => 'Terdeteksi duplicate request, data sudah ada'
+                ], 200);
+            }
 
             DB::transaction(function () use ($request, $tanggal) {
                 // Lock and check stock

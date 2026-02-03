@@ -20,6 +20,8 @@ class BahanController extends Controller
 
             \Log::info('Fetching bahan for toko', ['toko_id' => $tokoId]);
 
+            $today = now()->toDateString();
+
             $bahan = Bahan::where('toko_id', $tokoId)
                 ->select([
                     'id', 'nama', 'satuan', 'stok_awal', 'stok_akhir', 'batas_harian', 'jeda_hari',
@@ -33,22 +35,82 @@ class BahanController extends Controller
                               WHERE bahan_id = bahan.id
                               AND jenis = "out"
                               ORDER BY tanggal DESC, created_at DESC
-                              LIMIT 1) as tanggal_pengambilan_terakhir')
+                              LIMIT 1) as tanggal_pengambilan_terakhir'),
+                    // Hitung stok akhir dari history agar KONSISTEN dengan laporan
+                    DB::raw('(
+                        SELECT COALESCE(stok_awal, 0) +
+                               COALESCE((SELECT SUM(jumlah) FROM stok_history WHERE bahan_id = bahan.id AND jenis = "in"), 0) -
+                               COALESCE((SELECT SUM(jumlah) FROM stok_history WHERE bahan_id = bahan.id AND jenis = "out"), 0)
+                    ) as stok_akhir_calculated')
                 ])
                 ->orderBy('nama')
                 ->get();
+
+            // TIMPA stok_akhir dengan nilai yang dihitung dari history
+            // Ini memastikan konsistensi antara daftar bahan dan laporan
+            $bahan->each(function ($item) {
+                $item->stok_akhir = $item->stok_akhir_calculated;
+                unset($item->stok_akhir_calculated);
+            });
 
             // Debug log untuk Saos Chili
             $saosChili = $bahan->first(function ($item) {
                 return stripos($item->nama, 'saos') !== false || stripos($item->nama, 'chili') !== false;
             });
             if ($saosChili) {
-                \Log::info('DEBUG DASHBOARD SAOS CHILI', [
+                // Hitung manual untuk verifikasi
+                $totalMasuk = DB::table('stok_history')
+                    ->where('bahan_id', $saosChili->id)
+                    ->where('jenis', 'in')
+                    ->sum('jumlah') ?? 0;
+                $totalKeluar = DB::table('stok_history')
+                    ->where('bahan_id', $saosChili->id)
+                    ->where('jenis', 'out')
+                    ->sum('jumlah') ?? 0;
+
+                \Log::info('DEBUG DASHBOARD SAOS CHILI - SETELAH KALKULASI', [
                     'nama' => $saosChili->nama,
                     'bahan_id' => $saosChili->id,
-                    'stok_akhir' => $saosChili->stok_akhir,
-                    'stok_awal' => $saosChili->stok_awal,
+                    'stok_awal_db' => $saosChili->stok_awal,
+                    'stok_akhir_db_original' => DB::table('bahan')->where('id', $saosChili->id)->value('stok_akhir'),
+                    'stok_akhir_displayed' => $saosChili->stok_akhir,
+                    'total_masuk_history' => $totalMasuk,
+                    'total_keluar_history' => $totalKeluar,
                     'stok_out_hari_ini' => $saosChili->stok_out_hari_ini,
+                    'verifikasi_formula' => $saosChili->stok_awal . ' + ' . $totalMasuk . ' - ' . $totalKeluar . ' = ' . ($saosChili->stok_awal + $totalMasuk - $totalKeluar),
+                ]);
+            }
+
+            // Debug log untuk Ayam CU 10
+            $ayamCU10 = $bahan->first(function ($item) {
+                return stripos($item->nama, 'ayam') !== false && stripos($item->nama, 'cu 10') !== false;
+            });
+            if ($ayamCU10) {
+                \Log::info('DEBUG DASHBOARD AYAM CU 10', [
+                    'nama' => $ayamCU10->nama,
+                    'bahan_id' => $ayamCU10->id,
+                    'stok_akhir_db' => $ayamCU10->stok_akhir,
+                    'stok_awal_db' => $ayamCU10->stok_awal,
+                    'stok_out_hari_ini' => $ayamCU10->stok_out_hari_ini,
+                ]);
+
+                // Hitung total masuk dan keluar dari semua history
+                $totalMasuk = DB::table('stok_history')
+                    ->where('bahan_id', $ayamCU10->id)
+                    ->where('jenis', 'in')
+                    ->sum('jumlah');
+                $totalKeluar = DB::table('stok_history')
+                    ->where('bahan_id', $ayamCU10->id)
+                    ->where('jenis', 'out')
+                    ->sum('jumlah');
+
+                \Log::info('DEBUG AYAM CU 10 - CALCULATED FROM HISTORY', [
+                    'stok_awal_db' => $ayamCU10->stok_awal,
+                    'total_masuk_history' => $totalMasuk,
+                    'total_keluar_history' => $totalKeluar,
+                    'stok_akhir_should_be' => $ayamCU10->stok_awal + $totalMasuk - $totalKeluar,
+                    'stok_akhir_db_actual' => $ayamCU10->stok_akhir,
+                    'selisih' => ($ayamCU10->stok_awal + $totalMasuk - $totalKeluar) - $ayamCU10->stok_akhir,
                 ]);
             }
 
@@ -141,6 +203,9 @@ class BahanController extends Controller
 
             $bahan = Bahan::findOrFail($id);
 
+            // Simpan nilai sebelum update untuk logging
+            $stokAkhirSebelum = $bahan->stok_akhir;
+
             // Cek apakah stok_awal dikirim dari request
             $stokAwalDikirim = $request->has('stok_awal');
             $stokAwalLama = $bahan->stok_awal;
@@ -165,7 +230,27 @@ class BahanController extends Controller
                 $updateData['stok_akhir'] = $stokAwalBaru;
             }
 
+            // DEBUG: Log untuk melihat apa yang akan diupdate
+            \Log::info('DEBUG UPDATE BAHAN', [
+                'bahan_id' => $bahan->id,
+                'bahan_nama' => $bahan->nama,
+                'request_data' => $request->all(),
+                'stok_awal_dikirim' => $stokAwalDikirim,
+                'stok_awal_lama' => $stokAwalLama,
+                'stok_awal_baru' => $stokAwalBaru,
+                'stok_awal_berubah' => $stokAwalBerubah,
+                'stok_akhir_sebelum' => $stokAkhirSebelum,
+                'update_data' => $updateData,
+                'will_update_stok_akhir' => isset($updateData['stok_akhir']),
+            ]);
+
             $bahan->update($updateData);
+
+            \Log::info('DEBUG UPDATE BAHAN - SELESAI', [
+                'bahan_id' => $bahan->id,
+                'bahan_nama' => $bahan->nama,
+                'stok_akhir_setelah_update_db' => $bahan->stok_akhir,
+            ]);
 
             // Jika stok_awal berubah, hapus SEMUA history stok
             // Ini untuk reset perhitungan stok mulai dari nilai stok_awal yang baru

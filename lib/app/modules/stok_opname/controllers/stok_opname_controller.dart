@@ -24,6 +24,9 @@ class StokOpnameController extends GetxController {
   RxBool isAmbilBahan = false.obs;
   RxBool isSubmittingOut = false.obs;
 
+  // Debounce protection untuk submit
+  Rx<DateTime?> lastSubmitTap = Rx<DateTime?>(null);
+
   // Selection map for OUT page (bahanId -> jumlah)
   final RxMap<int, int> outSelections = <int, int>{}.obs;
 

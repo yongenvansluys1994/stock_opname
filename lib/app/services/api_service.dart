@@ -462,6 +462,46 @@ class ApiService {
     return null;
   }
 
+  /// Delete history item (only for owner)
+  static Future<bool> deleteHistory(int historyId) async {
+    final uri = Uri.parse('$baseUrl/history/$historyId');
+    try {
+      print('=== DELETE HISTORY REQUEST ===');
+      print('URL: $uri');
+      print('History ID: $historyId');
+
+      final res = await http
+          .delete(uri)
+          .timeout(
+            const Duration(seconds: 15),
+            onTimeout: () {
+              throw Exception('Request timeout - failed to delete history');
+            },
+          );
+
+      print('📥 Delete history response status: ${res.statusCode}');
+      print('📥 Delete history response body: ${res.body}');
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (data is Map && data['success'] == true) {
+          print('✅ History deleted successfully');
+          return true;
+        } else {
+          print('❌ Delete failed: ${data['message'] ?? 'Unknown error'}');
+          return false;
+        }
+      } else {
+        print('❌ Server error: ${res.statusCode}');
+        return false;
+      }
+    } catch (e, st) {
+      print('❌ Error deleting history: $e');
+      print('Stack trace: $st');
+      return false;
+    }
+  }
+
   /// Get single toko by id
   static Future<Map<String, dynamic>?> getTokoById(int id) async {
     final uri = Uri.parse('$baseUrl/toko/$id');

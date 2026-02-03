@@ -44,10 +44,12 @@ class LaporanController extends GetxController {
   void nextDay() {
     final today = DateTime.now();
     final tomorrow = selectedDate.value.add(const Duration(days: 1));
+    // Normalize dates to midnight for proper comparison (ignore time)
+    final todayNormalized = DateTime(today.year, today.month, today.day);
+    final tomorrowNormalized = DateTime(tomorrow.year, tomorrow.month, tomorrow.day);
+
     // Jangan bisa ke tanggal depan jika besok > hari ini
-    if (tomorrow.year <= today.year &&
-        tomorrow.month <= today.month &&
-        tomorrow.day <= today.day) {
+    if (!tomorrowNormalized.isAfter(todayNormalized)) {
       selectedDate.value = tomorrow;
       fetchLaporan();
     }
@@ -55,9 +57,14 @@ class LaporanController extends GetxController {
 
   bool get isToday {
     final today = DateTime.now();
-    return selectedDate.value.year == today.year &&
-        selectedDate.value.month == today.month &&
-        selectedDate.value.day == today.day;
+    // Normalize dates to midnight for proper comparison (ignore time)
+    final todayNormalized = DateTime(today.year, today.month, today.day);
+    final selectedNormalized = DateTime(
+      selectedDate.value.year,
+      selectedDate.value.month,
+      selectedDate.value.day,
+    );
+    return selectedNormalized.isAtSameMomentAs(todayNormalized);
   }
 
   void today() {

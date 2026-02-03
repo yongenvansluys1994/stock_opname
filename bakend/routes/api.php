@@ -33,6 +33,7 @@ Route::get('/laporan', [LaporanController::class, 'index']);
 
 // History
 Route::get('/history', [HistoryController::class, 'index']);
+Route::delete('/history/{id}', [HistoryController::class, 'destroy']);
 
 // User Management
 Route::get('/users', [UserController::class, 'index']);

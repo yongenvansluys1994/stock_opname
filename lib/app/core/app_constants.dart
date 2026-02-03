@@ -4,7 +4,7 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 class AppConstants {
   // Informasi Aplikasi
   static const String appName = 'Stock Opname';
-  static const String appVersion = '1.0.12';
+  static const String appVersion = '1.0.13';
 
   // UI Constants - akan diupdate dengan ScreenUtil
   static const double borderRadius = 8.0;

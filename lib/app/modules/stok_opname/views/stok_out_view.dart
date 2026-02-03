@@ -563,7 +563,18 @@ class StokOutView extends GetView<StokOpnameController> {
                   color: Colors.transparent,
                   child: InkWell(
                     onTap: hasSelection && !isLoading
-                        ? () => controller.submitOutSelections()
+                        ? () {
+                            // Additional debounce protection
+                            final now = DateTime.now();
+                            final lastTap = controller.lastSubmitTap.value;
+                            if (lastTap != null &&
+                                now.difference(lastTap).inMilliseconds < 500) {
+                              // Ignore tap if within 500ms of last tap
+                              return;
+                            }
+                            controller.lastSubmitTap.value = now;
+                            controller.submitOutSelections();
+                          }
                         : null,
                     borderRadius: BorderRadius.circular(16.r),
                     child: Padding(
